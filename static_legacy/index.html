@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HE-Fit — Encrypted Step Analytics</title>
+  <meta name="description" content="A fitness tracker where the cloud computes your weekly totals on Paillier-encrypted step counts without ever seeing them.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M10 15v-3a6 6 0 0 1 12 0v3' stroke='white' stroke-width='2.5' fill='none'/%3E%3Crect x='8' y='15' width='16' height='11' rx='2' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="28" height="28"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M10 15v-3a6 6 0 0 1 12 0v3" stroke="#fff" stroke-width="2.5" fill="none"/><rect x="8" y="15" width="16" height="11" rx="2" fill="#fff"/></svg>
+    </span>
+    <div>
+      <strong>HE-Fit</strong>
+      <small>Homomorphic step analytics</small>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="dashboard" class="active">Dashboard</button>
+    <button data-tab="server">Server's View</button>
+    <button data-tab="attacks">Attack Lab</button>
+    <button data-tab="perf">Performance</button>
+    <button data-tab="keys">Keys</button>
+    <button data-tab="learn">How it works</button>
+  </nav>
+  <div class="userbox" id="userbox" hidden>
+    <button class="ghost" id="tour-btn" data-tip="Replay the guided walkthrough">? Tour</button>
+    <span class="chip" id="user-chip"></span>
+    <button class="ghost" id="logout-btn">Sign out</button>
+  </div>
+</header>
+
+<main>
+  <!-- ============================================================ AUTH -->
+  <section id="view-auth" class="view">
+    <div class="auth-grid">
+      <div class="hero">
+        <h1>Your steps stay <em>yours</em>.<br>The cloud still does the maths.</h1>
+        <p>HE-Fit encrypts every daily step count <strong>in your browser</strong> with the
+          <span class="term" data-tip="An additively homomorphic public-key scheme: multiplying two ciphertexts gives an encryption of the sum of their plaintexts.">Paillier cryptosystem</span>.
+          The server adds the ciphertexts together to produce your weekly total, distance and calories,
+          and it never sees a single number.</p>
+        <ol class="flow-mini">
+          <li><b>1</b> Key pair is generated on this device</li>
+          <li><b>2</b> Steps are encrypted before upload</li>
+          <li><b>3</b> Server computes on ciphertexts</li>
+          <li><b>4</b> Only you can decrypt the result</li>
+        </ol>
+      </div>
+      <div class="card auth-card">
+        <div class="seg" role="tablist">
+          <button id="auth-tab-login" class="active" role="tab">Sign in</button>
+          <button id="auth-tab-register" role="tab">Create account</button>
+        </div>
+        <form id="form-login" autocomplete="on">
+          <label>Username <input name="username" autocomplete="username" required pattern="[A-Za-z0-9_]{3,32}"></label>
+          <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+          <div id="import-wrap" class="import" hidden>
+            <p class="warn">No key for this account was found in this browser. Import the encrypted key backup you downloaded.</p>
+            <label>Key backup file <input type="file" name="backup" accept=".json,application/json"></label>
+          </div>
+          <button class="primary" type="submit">Unlock &amp; sign in</button>
+          <p class="hint">Your password is stretched with PBKDF2 into two independent keys: one to authenticate to the server and one to unlock your private key locally. The password itself is never sent.</p>
+        </form>
+        <form id="form-register" hidden autocomplete="on">
+          <label>Username <input name="username" autocomplete="username" required pattern="[A-Za-z0-9_]{3,32}" title="3-32 letters, digits or _"></label>
+          <label>Password <input name="password" type="password" autocomplete="new-password" required minlength="10"></label>
+          <label>Confirm password <input name="confirm" type="password" autocomplete="new-password" required minlength="10"></label>
+          <label>Paillier key size
+            <span class="info" data-tip="Larger moduli are harder to factor but make every encryption, decryption and upload slower. NIST considers 2048-bit RSA-equivalent security acceptable until 2030.">i</span>
+            <select name="bits">
+              <option value="1024">1024-bit (fast demo, NOT secure)</option>
+              <option value="2048" selected>2048-bit (recommended, ~112-bit security)</option>
+              <option value="3072">3072-bit (~128-bit security, slow keygen)</option>
+            </select>
+          </label>
+          <button class="primary" type="submit">Generate keys &amp; create account</button>
+          <p class="hint">Key generation runs in your browser and can take a few seconds. Your private key is sealed with AES-256-GCM and stored only on this device.</p>
+        </form>
+        <div id="auth-progress" class="progress" hidden><span class="spinner"></span><span id="auth-progress-text"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ DASHBOARD -->
+  <section id="view-dashboard" class="view" hidden>
+    <div class="grid-2">
+      <div class="card" id="week-card">
+        <div class="card-head">
+          <h2>Daily steps</h2>
+          <div class="weeknav">
+            <button class="ghost icon" id="week-prev" aria-label="Previous week">‹</button>
+            <span id="week-label"></span>
+            <button class="ghost icon" id="week-next" aria-label="Next week">›</button>
+          </div>
+        </div>
+        <p class="sub">Enter your step counts. Each value is encrypted in your browser before it leaves the device.
+          <span class="info" data-tip="Encryption: c = (1 + n)^m · r^n mod n². A fresh random r means two equal step counts never produce the same ciphertext.">i</span></p>
+        <div id="days" class="days"></div>
+        <div class="actions">
+          <button class="ghost" id="fill-demo" data-tip="Fill empty days with realistic random step counts">Fill demo data</button>
+          <button class="ghost" id="pad-week" data-tip="Upload E(0) for empty days so the server cannot tell which days you were inactive">Hide inactive days</button>
+          <button class="primary" id="upload-week">Encrypt &amp; upload</button>
+        </div>
+        <div id="upload-log" class="log" aria-live="polite"></div>
+      </div>
+
+      <div class="card" id="stats-card">
+        <div class="card-head">
+          <h2>Weekly analytics</h2>
+          <button class="primary" id="compute">Compute on server</button>
+        </div>
+        <p class="sub">The server multiplies your ciphertexts together (adding the hidden values) and returns encrypted results. Your browser checks them and decrypts.</p>
+        <ol class="pipeline" id="pipeline">
+          <li data-step="request"><span class="dot"></span><div><b>Request</b><small>Ask the server for this week's aggregate</small></div></li>
+          <li data-step="compute"><span class="dot"></span><div><b>Homomorphic compute (server)</b><small id="pl-compute">Π cᵢ mod n² → E(Σ steps)</small></div></li>
+          <li data-step="verify"><span class="dot"></span><div><b>Verify integrity (browser)</b><small id="pl-verify">Check HMAC tags and recompute the product</small></div></li>
+          <li data-step="decrypt"><span class="dot"></span><div><b>Decrypt (browser)</b><small id="pl-decrypt">m = L(c^λ mod n²) · μ mod n</small></div></li>
+        </ol>
+        <div class="stats" id="stats">
+          <div class="stat"><span>Weekly total</span><strong id="st-total">—</strong></div>
+          <div class="stat"><span>Daily average <i class="info" data-tip="Paillier cannot divide, so the server returns E(total). Your browser divides by 7 after decrypting.">i</i></span><strong id="st-avg">—</strong></div>
+          <div class="stat"><span>Distance <i class="info" data-tip="Server computes E(total)^762 = E(total × 762 mm) — scalar multiplication on a ciphertext.">i</i></span><strong id="st-dist">—</strong></div>
+          <div class="stat"><span>Calories <i class="info" data-tip="Server computes E(total)^4 = E(total × 0.04 kcal × 100). The browser divides by 100.">i</i></span><strong id="st-kcal">—</strong></div>
+        </div>
+        <div id="verify-banner" class="banner" hidden></div>
+        <details class="raw"><summary>Raw encrypted response from server</summary><pre id="raw-summary"></pre></details>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>This week (decrypted locally)</h2><span class="sub small">Only your browser can draw this chart</span></div>
+      <div id="chart" class="chart"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ SERVER VIEW -->
+  <section id="view-server" class="view" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>What the server knows about you</h2>
+        <button class="ghost" id="refresh-server">Refresh</button>
+      </div>
+      <p class="sub">This is the complete database record for your account, exactly as an honest-but-curious administrator,
+        a cloud provider or a database thief would see it. Try to find your step counts.</p>
+      <div class="kv" id="sv-user"></div>
+      <h3>steps table <span class="sub small" id="sv-count"></span></h3>
+      <div class="table-wrap"><table class="table" id="sv-table">
+        <thead><tr><th>day</th><th>ciphertext (Z*<sub>n²</sub>)</th><th>HMAC tag</th><th>updated</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <div class="callout">
+        <b>What still leaks?</b> The server can see <em>which days</em> have entries, upload timestamps, and how many entries you have.
+        It can't see the values. Use <em>Hide inactive days</em> on the dashboard to upload E(0) for empty days and close that gap.
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ ATTACK LAB -->
+  <section id="view-attacks" class="view" hidden>
+    <div class="grid-2">
+      <div class="card" id="atk-dict">
+        <h2>① Dictionary attack on ciphertexts</h2>
+        <p class="sub">Step counts come from a tiny space (0–30,000). An attacker holding your <em>public</em> key can encrypt every candidate and compare.
+          This only works if encryption is <b>deterministic</b>.</p>
+        <label>Secret step count <input type="number" id="dict-secret" value="8423" min="0" max="30000"></label>
+        <div class="actions">
+          <button class="ghost" id="dict-det">Attack deterministic encryption</button>
+          <button class="primary" id="dict-rand">Attack real (randomised) Paillier</button>
+        </div>
+        <div class="log" id="dict-log"></div>
+      </div>
+
+      <div class="card" id="atk-malicious">
+        <h2>② Malicious server</h2>
+        <p class="sub">Paillier is <b>malleable</b>: with only the public key, the server can turn E(m) into E(m + k) without knowing m.
+          Switch the server into an attack mode, then compute stats with and without client-side verification.</p>
+        <div class="radio-row" id="tamper-modes">
+          <label><input type="radio" name="tamper" value="off" checked> Honest</label>
+          <label><input type="radio" name="tamper" value="inflate_total"> Inflate total (+5,000)</label>
+          <label><input type="radio" name="tamper" value="forge_entry"> Forge a day (E(25,000))</label>
+        </div>
+        <div class="actions">
+          <button class="ghost" id="mal-naive">Decrypt blindly (no checks)</button>
+          <button class="primary" id="mal-verified">Decrypt with verification</button>
+        </div>
+        <div class="log" id="mal-log"></div>
+      </div>
+
+      <div class="card" id="atk-malleable">
+        <h2>③ Malleability in your browser</h2>
+        <p class="sub">The same property that enables computation also enables tampering. Watch a ciphertext change meaning without anyone decrypting it.</p>
+        <div class="row">
+          <label>m <input type="number" id="mall-m" value="1200"></label>
+          <label>add k <input type="number" id="mall-k" value="800"></label>
+          <label>× scalar <input type="number" id="mall-s" value="3"></label>
+        </div>
+        <button class="primary" id="mall-run">Run</button>
+        <div class="log" id="mall-log"></div>
+      </div>
+
+      <div class="card" id="atk-login">
+        <h2>④ Online password guessing</h2>
+        <p class="sub">The login endpoint allows 5 failures per username and IP every 5 minutes. Scrypt slows offline cracking,
+          and unknown usernames cost the same time as known ones, so attackers can't enumerate accounts.
+          (This demo makes 3 wrong guesses at your account, which stays below the lockout, and hammers a non-existent account until it is blocked.)</p>
+        <button class="primary" id="brute-run">Run guessing attack</button>
+        <div class="log" id="brute-log"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ PERF -->
+  <section id="view-perf" class="view" hidden>
+    <div class="card">
+      <div class="card-head"><h2>Security vs. usability</h2><button class="primary" id="bench-run">Run benchmark</button></div>
+      <p class="sub">Measured live in your browser. A bigger modulus makes factoring harder, but every operation and every byte uploaded gets more expensive.</p>
+      <label class="inline"><input type="checkbox" id="bench-3072"> include 3072-bit (key generation may take 10–60 s)</label>
+      <div class="table-wrap"><table class="table" id="bench-table">
+        <thead><tr><th>Key size</th><th>Security ≈</th><th>Keygen</th><th>Encrypt</th><th>Decrypt</th><th>Hom. add</th><th>Scalar ×</th><th>Ciphertext</th><th>Week upload</th></tr></thead>
+        <tbody><tr><td colspan="9" class="muted">Press “Run benchmark”.</td></tr></tbody>
+      </table></div>
+      <div id="bench-chart" class="chart"></div>
+      <div class="callout"><b>Reading this:</b> homomorphic addition is a single modular multiplication and costs almost nothing. Encryption and decryption are modular exponentiations,
+        and their cost grows roughly with the cube of the key size. Each ciphertext is 4× the modulus length on the wire as hex, versus ~5 bytes for a plaintext step count.</div>
+    </div>
+  </section>
+
+  <!-- ============================================================ KEYS -->
+  <section id="view-keys" class="view" hidden>
+    <div class="grid-2">
+      <div class="card">
+        <h2>Your key pair</h2>
+        <div class="kv" id="key-info"></div>
+        <details class="raw"><summary>Public modulus n</summary><pre id="key-n"></pre></details>
+        <p class="sub">The fingerprint is shown so you can check that the server holds <em>your</em> public key. On every sign-in, the app refuses to continue if the server's key doesn't match the one in your local vault.</p>
+      </div>
+      <div class="card">
+        <h2>Key lifecycle</h2>
+        <ul class="lifecycle">
+          <li><b>Generation</b> in the browser via <code>crypto.getRandomValues</code> (paillier-bigint, g = n+1)</li>
+          <li><b>Distribution</b>: only n is uploaded; λ, μ, p, q never leave the device</li>
+          <li><b>Storage</b>: AES-256-GCM vault, key derived with PBKDF2-SHA256 (310k iterations)</li>
+          <li><b>Rotation / revocation</b>: decrypt everything locally, re-encrypt under a fresh key, replace atomically on the server</li>
+        </ul>
+        <div class="actions wrap">
+          <button class="ghost" id="key-export">Download encrypted backup</button>
+          <select id="rotate-bits"><option value="1024">1024</option><option value="2048" selected>2048</option><option value="3072">3072</option></select>
+          <button class="primary" id="key-rotate">Rotate key</button>
+        </div>
+        <div class="log" id="key-log"></div>
+        <hr>
+        <button class="danger" id="delete-account">Delete account &amp; all ciphertexts</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ LEARN -->
+  <section id="view-learn" class="view" hidden>
+    <div class="card prose">
+      <h2>Data flow</h2>
+      <svg class="dfd" viewBox="0 0 900 300" role="img" aria-label="Data flow diagram: plaintext steps are encrypted in the browser, sent to the server, aggregated homomorphically, and decrypted back in the browser">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ah"/></marker></defs>
+        <rect x="10" y="20" width="400" height="260" rx="14" class="zone trusted"/>
+        <text x="30" y="48" class="zt">TRUSTED — your browser</text>
+        <rect x="490" y="20" width="400" height="260" rx="14" class="zone untrusted"/>
+        <text x="510" y="48" class="zt">UNTRUSTED — cloud server + SQLite</text>
+        <rect x="40" y="70" width="150" height="56" rx="10" class="box"/><text x="115" y="96" class="bt">Step counts</text><text x="115" y="114" class="bs">plaintext m</text>
+        <rect x="230" y="70" width="150" height="56" rx="10" class="box acc"/><text x="305" y="96" class="bt">Encrypt + tag</text><text x="305" y="114" class="bs">E(m), HMAC</text>
+        <rect x="520" y="70" width="150" height="56" rx="10" class="box"/><text x="595" y="96" class="bt">steps table</text><text x="595" y="114" class="bs">ciphertexts only</text>
+        <rect x="710" y="70" width="160" height="56" rx="10" class="box acc"/><text x="790" y="96" class="bt">Aggregate</text><text x="790" y="114" class="bs">Π cᵢ, c^762, c^4</text>
+        <rect x="230" y="190" width="150" height="56" rx="10" class="box acc"/><text x="305" y="216" class="bt">Verify + decrypt</text><text x="305" y="234" class="bs">λ, μ (private)</text>
+        <rect x="40" y="190" width="150" height="56" rx="10" class="box"/><text x="115" y="216" class="bt">Total / avg</text><text x="115" y="234" class="bs">plaintext result</text>
+        <path d="M190 98 H226" class="edge" marker-end="url(#ah)"/>
+        <path d="M380 98 H516" class="edge" marker-end="url(#ah)"/><text x="448" y="88" class="et">HTTPS PUT</text>
+        <path d="M670 98 H706" class="edge" marker-end="url(#ah)"/>
+        <path d="M790 126 V218 H384" class="edge" marker-end="url(#ah)"/><text x="600" y="210" class="et">E(total), E(dist), E(kcal) + inputs</text>
+        <path d="M230 218 H194" class="edge" marker-end="url(#ah)"/>
+        <line x1="450" y1="20" x2="450" y2="280" class="boundary"/>
+      </svg>
+
+      <h2>Paillier in one screen</h2>
+      <div class="math">
+        <p><b>KeyGen:</b> pick primes p, q; n = pq; g = n + 1; λ = φ(n) = (p−1)(q−1); μ = λ⁻¹ mod n. Public key n; private key (λ, μ).</p>
+        <p><b>Encrypt:</b> c = gᵐ · rⁿ mod n², with fresh random r ∈ Z*ₙ.</p>
+        <p><b>Decrypt:</b> m = L(c^λ mod n²) · μ mod n, where L(x) = (x − 1) / n.</p>
+        <p><b>Add:</b> E(a) · E(b) = gᵃ⁺ᵇ (r₁r₂)ⁿ = E(a + b) &nbsp; | &nbsp; <b>Scale:</b> E(a)ᵏ = E(k·a)</p>
+        <p>Security rests on the Decisional Composite Residuosity assumption. Paillier is IND-CPA secure but <em>malleable</em> (not IND-CCA2), which is why HE-Fit adds HMAC tags and client-side recomputation.</p>
+      </div>
+
+      <h2>Threat model</h2>
+      <div class="table-wrap"><table class="table">
+        <thead><tr><th>Adversary</th><th>Capabilities</th><th>Guarantee</th><th>Mechanism</th></tr></thead>
+        <tbody>
+          <tr><td>Honest-but-curious server</td><td>Reads DB, logs, RAM; follows protocol</td><td>Learns nothing about step values</td><td>Paillier IND-CPA, fixed-width ciphertexts, optional E(0) padding</td></tr>
+          <tr><td>Malicious server</td><td>Alters ciphertexts or results, swaps public key</td><td>Tampering is <em>detected</em> (not prevented)</td><td>HMAC-SHA256 per entry, product recomputation, public-key pinning</td></tr>
+          <tr><td>Database thief</td><td>Offline copy of DB</td><td>No step values, no passwords</td><td>Ciphertexts + scrypt(PBKDF2(pw))</td></tr>
+          <tr><td>Network attacker</td><td>Observe / modify traffic</td><td>Confidentiality + integrity</td><td>TLS (platform), HSTS, CSP, no-store caching</td></tr>
+          <tr><td>Online guesser</td><td>Repeated login attempts</td><td>Throttled</td><td>Rate limit 5 / 5 min, uniform-time unknown-user path</td></tr>
+          <tr><td>Out of scope</td><td colspan="3">Compromised browser or device, XSS via malicious extensions, a server that withholds or rolls back entries (availability and freshness), traffic analysis of upload timing.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="tour-layer" hidden>
+  <div class="tour-spot" id="tour-spot"></div>
+  <div class="tour-pop" id="tour-pop" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div class="tour-count" id="tour-count"></div>
+    <h3 id="tour-title"></h3>
+    <p id="tour-body"></p>
+    <div class="tour-actions">
+      <button class="ghost" id="tour-skip">Skip</button>
+      <span></span>
+      <button class="ghost" id="tour-back">Back</button>
+      <button class="primary" id="tour-next">Next</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
