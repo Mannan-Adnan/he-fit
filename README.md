@@ -4,7 +4,7 @@
 
 HE-Fit is a fitness-tracker web app. Users upload **Paillier-encrypted** daily step counts to a cloud server. The server computes each user's **weekly total, daily average, distance and calories directly on the ciphertexts**. It never sees a single step count and never holds a private key.
 
-- Live demo: `https://<your-app>.onrender.com` _(fill in after deploying)_
+- Live demo: _(Vercel URL, fill in after deploying)_
 - Source: https://github.com/Mannan-Adnan/he-fit
 - Technical report: [`docs/REPORT.md`](docs/REPORT.md) (PDF: `docs/HE-Fit_Report.pdf`)
 
@@ -91,7 +91,15 @@ On macOS or Linux, use `python3 -m venv .venv && .venv/bin/pip install -r requir
 
 The tests use a python-paillier key pair as the "client". They check correct homomorphic totals, that no plaintext is stored, that ciphertexts are randomised and fixed-width, that malformed ciphertexts are rejected, that both tamper modes are detected, key rotation, auth and rate limiting, weak-key rejection, and security headers.
 
-## Deploy (Render, free)
+## Deploy (Vercel, free)
+
+1. On [vercel.com/new](https://vercel.com/new), import the `he-fit` GitHub repo.
+2. Leave every setting at its default and click **Deploy**. `vercel.json` routes all requests to `api/index.py`, which serves both the API and the built React app.
+3. Put the `*.vercel.app` URL above, in the report and on the deck's demo slide.
+
+Vercel functions can only write to `/tmp`, so the SQLite database lives there and resets when the function goes idle or the site is redeployed. Create a fresh account just before a demo.
+
+## Deploy (Render, alternative)
 
 1. Push this repo to GitHub.
 2. On Render choose **New → Blueprint** and select the repo. `render.yaml` configures everything, including the health check at `/api/health`.
@@ -138,6 +146,6 @@ docs/           technical report
 
 | Name | Roll no. | Responsibilities |
 |---|---|---|
-| _Member 1_ | | |
-| _Member 2_ | | |
-| _Member 3_ | | |
+| Mannan Bin Adnan | 24i2004 | Backend API, homomorphic aggregation, database, automated tests, deployment |
+| Sannan Khan | 24i2084 | Browser cryptography, key vault, result verification, key rotation, technical report |
+| Masab | 24i2106 | React frontend and guided tour, Attack Lab and benchmark UI, presentation |

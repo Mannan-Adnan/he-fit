@@ -3,7 +3,8 @@
 **CS-3002 Information Security: Term Project Technical Report**
 Topic 1: Homomorphic Encryption for Secure Data Processing
 
-Team: _Member 1_, _Member 2_, _Member 3_
+FAST-NUCES Islamabad · Section CY-A
+Team: Mannan Bin Adnan (24i2004), Sannan Khan (24i2084), Masab (24i2106)
 Repository: https://github.com/Mannan-Adnan/he-fit | Live deployment: _https://…onrender.com_
 
 ---

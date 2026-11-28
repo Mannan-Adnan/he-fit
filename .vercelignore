@@ -1,0 +1,8 @@
+.venv
+data
+docs
+tests
+frontend
+static_legacy
+.pytest_cache
+**/__pycache__
