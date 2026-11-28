@@ -4,7 +4,7 @@
 
 HE-Fit is a fitness-tracker web app. Users upload **Paillier-encrypted** daily step counts to a cloud server. The server computes each user's **weekly total, daily average, distance and calories directly on the ciphertexts**. It never sees a single step count and never holds a private key.
 
-- Live demo: _(Vercel URL, fill in after deploying)_
+- Live demo: **https://he-fit.vercel.app**
 - Source: https://github.com/Mannan-Adnan/he-fit
 - Technical report: [`docs/REPORT.md`](docs/REPORT.md) (PDF: `docs/HE-Fit_Report.pdf`)
 
@@ -93,11 +93,16 @@ The tests use a python-paillier key pair as the "client". They check correct hom
 
 ## Deploy (Vercel, free)
 
-1. On [vercel.com/new](https://vercel.com/new), import the `he-fit` GitHub repo.
-2. Leave every setting at its default and click **Deploy**. `vercel.json` routes all requests to `api/index.py`, which serves both the API and the built React app.
-3. Put the `*.vercel.app` URL above, in the report and on the deck's demo slide.
+Live at **https://he-fit.vercel.app**. To redeploy from this folder:
 
-Vercel functions can only write to `/tmp`, so the SQLite database lives there and resets when the function goes idle or the site is redeployed. Create a fresh account just before a demo.
+```bash
+npx vercel login
+npx vercel --prod
+```
+
+Or import the repo at [vercel.com/new](https://vercel.com/new) with default settings. `vercel.json` makes `app/main.py` the FastAPI entry point and routes every request to it, so one function serves both the API and the built React app.
+
+Vercel functions can only write to `/tmp`, so when the `VERCEL` environment variable is set the SQLite database lives there and resets when the function goes idle or the site is redeployed. Create a fresh account just before a demo.
 
 ## Deploy (Render, alternative)
 

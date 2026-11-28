@@ -8,3 +8,6 @@ data/
 docs/_build/
 frontend/node_modules/
 docs/_previous/
+
+.vercel
+.env*

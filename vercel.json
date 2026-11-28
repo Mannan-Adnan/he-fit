@@ -1,13 +1,12 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": null,
-  "buildCommand": "",
-  "outputDirectory": "public",
-  "functions": {
-    "api/index.py": {
-      "includeFiles": "{app,static}/**",
-      "maxDuration": 30
+  "services": {
+    "hefit": {
+      "root": ".",
+      "entrypoint": "app/main.py",
+      "buildCommand": "pip install -r requirements.txt"
     }
   },
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+  "rewrites": [
+    { "source": "/(.*)", "destination": { "type": "service", "service": "hefit" } }
+  ]
 }

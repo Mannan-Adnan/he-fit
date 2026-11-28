@@ -14,7 +14,10 @@ import threading
 from contextlib import contextmanager
 from pathlib import Path
 
-DB_PATH = Path(os.environ.get("HEFIT_DB", Path(__file__).resolve().parent.parent / "data" / "hefit.sqlite3"))
+# On Vercel the deployed bundle is read-only, so the database lives in /tmp (ephemeral).
+_DEFAULT_DB = ("/tmp/hefit.sqlite3" if os.environ.get("VERCEL")
+               else Path(__file__).resolve().parent.parent / "data" / "hefit.sqlite3")
+DB_PATH = Path(os.environ.get("HEFIT_DB", _DEFAULT_DB))
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (

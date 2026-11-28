@@ -34,6 +34,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="HE-Fit", version="1.0.0", docs_url="/api/docs", redoc_url=None,
               openapi_url="/api/openapi.json", lifespan=lifespan)
+if os.environ.get("VERCEL"):
+    db.init_db()  # serverless runtimes may not run the lifespan hook
 login_limiter = security.LoginRateLimiter()
 
 # A fixed dummy record so that logins for unknown usernames cost the same
