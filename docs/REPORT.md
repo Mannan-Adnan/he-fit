@@ -211,16 +211,16 @@ The Server's View tab shows that the server learns which days have data. *Hide i
 
 ## 10. Security vs. usability
 
-Measured in the in-app benchmark (Chromium, developer laptop; the timings vary between runs and machines, and key generation is especially variable):
+Measured in the in-app benchmark (median of three runs, Microsoft Edge on a developer laptop; the timings vary between runs and machines, and key generation is especially variable):
 
 | Key size | Security ≈ | Encrypt | Decrypt | Hom. add | Scalar × | Ciphertext | Week upload |
 |---|---|---|---|---|---|---|---|
-| 1024-bit | 80-bit (deprecated) | 6.5 ms | 4.3 ms | 6 µs | 50 µs | 256 B | 4.2 KB |
-| 2048-bit | 112-bit | 58 ms | 33 ms | 19 µs | 300 µs | 512 B | 7.7 KB |
-| 3072-bit | 128-bit | _run in app_ | _run in app_ | | | 768 B | ~10.5 KB |
+| 1024-bit | 80-bit (deprecated) | 4.7 ms | 3.8 ms | 5 µs | 70 µs | 256 B | 4.2 KB |
+| 2048-bit | 112-bit | 45 ms | 26 ms | 17 µs | 200 µs | 512 B | 7.7 KB |
+| 3072-bit | 128-bit | 132 ms | 95 ms | 30 µs | 490 µs | 768 B | 11.2 KB |
 
 **Observations:**
-- **Encryption and decryption** are modular exponentiations. Going from 1024 to 2048 bits makes them about **9× slower** (cubic growth). At 2048 bits a full week encrypts in about 1 s, which users notice but tolerate. 3072-bit key generation can take tens of seconds in the browser.
+- **Encryption and decryption** are modular exponentiations. Going from 1024 to 2048 bits makes them about **9.6× slower** (cubic growth predicts 8×), and 3072 bits is another 2.9× slower. At 2048 bits a full week encrypts in about 0.3 s, which users barely notice. Key generation is the slowest and least predictable step because it searches for random primes: a 2048-bit key took 0.4–2.5 s in our runs.
 - **Homomorphic addition** is a single multiplication mod n² and costs microseconds. The server aggregated 7 entries in about 1.5 ms. Server-side cost is negligible; the cost sits on the client.
 - **Bandwidth:** a step count needs about 3 bytes in plaintext, but a 2048-bit ciphertext is 512 bytes (1 KB as hex). That is a **~300× expansion**.
 - **Our choice:** 2048-bit by default. 1024-bit is offered only for demos and is labelled as insecure.
